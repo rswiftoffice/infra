@@ -15,6 +15,23 @@ func TestAllowedProjectPrefix(t *testing.T) {
 	}
 }
 
+func TestNormalizeProjectPath(t *testing.T) {
+	want := "wog/mod/raidshiphats/raid/astro-iac"
+	for _, in := range []string{
+		"wog/mod/raidshiphats/raid/astro-iac",
+		" wog/mod/raidshiphats/raid/astro-iac/ ",
+		"https://sgts.gitlab-dedicated.com/wog/mod/raidshiphats/raid/astro-iac",
+		"https://sgts.gitlab-dedicated.com/wog/mod/raidshiphats/raid/astro-iac.git",
+		"https://sgts.gitlab-dedicated.com/wog/mod/raidshiphats/raid/astro-iac/-/tree/main?ref_type=heads",
+		"git@sgts.gitlab-dedicated.com:wog/mod/raidshiphats/raid/astro-iac.git",
+		"ssh://git@sgts.gitlab-dedicated.com/wog/mod/raidshiphats/raid/astro-iac.git",
+	} {
+		if got := normalizeProjectPath(in); got != want {
+			t.Errorf("normalizeProjectPath(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestValidateProjectPath(t *testing.T) {
 	validate := validateProjectPath("wog/mod/raidshiphats/")
 	for _, ok := range []string{

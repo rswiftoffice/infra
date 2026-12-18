@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os/exec"
 	"regexp"
 	"strings"
 
@@ -47,8 +48,46 @@ func allowedProjectPrefix(pattern string) string {
 	return p
 }
 
+// normalizeProjectPath accepts a project path or a pasted GitLab URL (browser,
+// HTTPS clone or SSH clone) and returns the bare project path.
+func normalizeProjectPath(input string) string {
+	p := strings.TrimSpace(input)
+	if i := strings.Index(p, "://"); i >= 0 {
+		p = p[i+3:]
+		if j := strings.Index(p, "/"); j >= 0 {
+			p = p[j+1:]
+		}
+	} else if strings.HasPrefix(p, "git@") {
+		if j := strings.Index(p, ":"); j >= 0 {
+			p = p[j+1:]
+		}
+	}
+	if i := strings.IndexAny(p, "?#"); i >= 0 {
+		p = p[:i]
+	}
+	if i := strings.Index(p, "/-/"); i >= 0 {
+		p = p[:i]
+	}
+	return strings.TrimSuffix(strings.Trim(p, "/"), ".git")
+}
+
+// originProjectPath returns the project path of the current directory's git
+// origin when it points at gitlabHost, or "" otherwise.
+func originProjectPath(gitlabHost string) string {
+	out, err := exec.Command("git", "remote", "get-url", "origin").Output()
+	if err != nil {
+		return ""
+	}
+	url := strings.TrimSpace(string(out))
+	if gitlabHost == "" || !strings.Contains(url, gitlabHost) {
+		return ""
+	}
+	return normalizeProjectPath(url)
+}
+
 func validateProjectPath(prefix string) func(string) error {
 	return func(input string) error {
+		input = normalizeProjectPath(input)
 		if !projectPathRegex.MatchString(input) {
 			return errors.New("enter the full GitLab project path, e.g. wog/mod/raidshiphats/raid/astro-iac (no wildcards or spaces)")
 		}
@@ -73,11 +112,12 @@ func CreateGitOpsRole(ctx context.Context, profile, region string) error {
 		return err
 	}
 
-	projectPath, err := prompt.Input("Enter the GitLab project path of the IaC repo that deploys to this account",
-		validateProjectPath(allowedProjectPrefix(cfg.OIDCSubjectPattern)), "")
+	projectPath, err := prompt.Input("Paste the GitLab URL or project path of the IaC repo that deploys to this account",
+		validateProjectPath(allowedProjectPrefix(cfg.OIDCSubjectPattern)), originProjectPath(cfg.GitlabHost))
 	if err != nil {
 		return err
 	}
+	projectPath = normalizeProjectPath(projectPath)
 
 	env, err := prompt.Selection(gitopsEnvironments, "the environment this account deploys (its deploy tags <env>-x.y.z can assume the role)")
 	if err != nil {

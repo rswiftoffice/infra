@@ -69,7 +69,7 @@ The `init` command sets up your repository and AWS resources for Terraform GitOp
 -   Creating an S3 bucket for Terraform state management.
 -   Creating an IAM role for Terraform GitOps.
 
-The role step asks for the IaC repo's GitLab project path and the environment (`dev`, `stag` or `prod`). The role trusts only that project's `<env>-x.y.z` deploy tags, and a `DenyGuardrails` inline policy stops it from disabling CloudTrail, Config or GuardDuty, creating IAM users or access keys, or changing itself. Running `infra init role` on an existing role updates its trust and adds the guardrails. Protect the `<env>-*` tags in the GitLab project (Settings > Repository > Protected tags, Maintainers only), because whoever can create the tag can assume the role.
+The role step asks for the IaC repo's GitLab project (paste its browser or clone URL, or the path; run it inside a clone and the origin is the default) and the environment (`dev`, `stag` or `prod`). The role trusts only that project's `<env>-x.y.z` deploy tags, and a `DenyGuardrails` inline policy stops it from disabling CloudTrail, Config or GuardDuty, creating IAM users or access keys, or changing itself. Running `infra init role` on an existing role updates its trust and adds the guardrails. Protect the `<env>-*` tags in the GitLab project (Settings > Repository > Protected tags, Maintainers only), because whoever can create the tag can assume the role.
 
 #### 4\. **`infra ecr read`**
 
