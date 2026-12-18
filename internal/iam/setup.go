@@ -10,9 +10,10 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/iam"
 )
 
-// SetupGitOpsRole creates the GitOps IAM role, attaches the admin inline policy,
-// and is safe to call repeatedly (CreateRole skips if the role exists).
-func SetupGitOpsRole(ctx context.Context, audit observability.AuditHook, profile, region, roleName, gitlabHost, baseURL, subjectPattern string) error {
+// SetupGitOpsRole creates the GitOps IAM role, or updates an existing role's
+// trust, then attaches the admin and deny-guardrails inline policies. Safe to
+// call repeatedly.
+func SetupGitOpsRole(ctx context.Context, audit observability.AuditHook, profile, region, roleName, gitlabHost, baseURL, subject string) error {
 	cfg, err := awscfg.LoadConfig(profile, region)
 	if err != nil {
 		return err
@@ -27,7 +28,7 @@ func SetupGitOpsRole(ctx context.Context, audit observability.AuditHook, profile
 	// every audit line carries them without per-call duplication.
 	ctx = observability.WithAttrs(ctx, "account_id", accountID, "region", region)
 
-	trustPolicy, err := CreateTrustPolicy(accountID, gitlabHost, baseURL, subjectPattern)
+	trustPolicy, err := CreateTrustPolicy(accountID, gitlabHost, baseURL, subject)
 	if err != nil {
 		return err
 	}
@@ -36,7 +37,13 @@ func SetupGitOpsRole(ctx context.Context, audit observability.AuditHook, profile
 	if err := CreateRole(ctx, client, audit, roleName, trustPolicy); err != nil {
 		return err
 	}
-	return AttachAdminInlinePolicy(ctx, client, audit, roleName)
+	if err := UpdateRoleTrust(ctx, client, audit, roleName, trustPolicy); err != nil {
+		return err
+	}
+	if err := AttachAdminInlinePolicy(ctx, client, audit, roleName); err != nil {
+		return err
+	}
+	return AttachDenyGuardrailsPolicy(ctx, client, audit, accountID, roleName)
 }
 
 // SetupECRRole creates a cross-account-assumable role with the supplied

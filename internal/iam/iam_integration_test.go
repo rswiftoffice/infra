@@ -5,6 +5,8 @@ package iam_test
 import (
 	"context"
 	"net"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -100,5 +102,45 @@ func TestRegisterOIDCProvider_Idempotent(t *testing.T) {
 		if err != nil {
 			t.Fatalf("attempt %d: RegisterOIDCProvider failed: %v", i+1, err)
 		}
+	}
+}
+
+// TestSetupGitOpsRole_RerunNarrowsTrustAndAddsGuardrails verifies that running
+// the flow on an existing role replaces its trust and attaches DenyGuardrails.
+func TestSetupGitOpsRole_RerunNarrowsTrustAndAddsGuardrails(t *testing.T) {
+	requireFloci(t)
+
+	ctx := context.Background()
+	roleName := "test-gitops-" + randomSuffix(t)
+	scoped := iam.GitOpsSubject("group/subgroup/project-iac", "prod")
+
+	for _, sub := range []string{testOIDCSubject, scoped} {
+		if err := iam.SetupGitOpsRole(ctx, nil, "floci-test", "us-east-1",
+			roleName, testGitlabHost, testGitlabBaseURL, sub); err != nil {
+			t.Fatalf("SetupGitOpsRole(%s): %v", sub, err)
+		}
+	}
+
+	cfg, err := awscfg.LoadConfig("floci-test", "us-east-1")
+	if err != nil {
+		t.Fatalf("LoadConfig failed: %v", err)
+	}
+	client := awssdkiam.NewFromConfig(cfg)
+
+	got, err := client.GetRole(ctx, &awssdkiam.GetRoleInput{RoleName: &roleName})
+	if err != nil {
+		t.Fatalf("GetRole: %v", err)
+	}
+	trust, _ := url.QueryUnescape(*got.Role.AssumeRolePolicyDocument)
+	if !strings.Contains(trust, scoped) || strings.Contains(trust, testOIDCSubject) {
+		t.Errorf("trust policy not narrowed to %q: %s", scoped, trust)
+	}
+
+	policies, err := client.ListRolePolicies(ctx, &awssdkiam.ListRolePoliciesInput{RoleName: &roleName})
+	if err != nil {
+		t.Fatalf("ListRolePolicies: %v", err)
+	}
+	if !slices.Contains(policies.PolicyNames, "DenyGuardrails") {
+		t.Errorf("DenyGuardrails not attached; got %v", policies.PolicyNames)
 	}
 }

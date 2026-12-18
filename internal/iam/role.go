@@ -66,6 +66,31 @@ func AttachAdminInlinePolicy(ctx context.Context, client *iam.Client, audit obse
 	return putRolePolicy(ctx, client, audit, roleName, fmt.Sprintf("%sPolicy", roleName), body, "admin")
 }
 
+// UpdateRoleTrust replaces roleName's trust policy, so re-running the flow on an
+// existing role also narrows its trust.
+func UpdateRoleTrust(ctx context.Context, client *iam.Client, audit observability.AuditHook, roleName, trustPolicy string) error {
+	cctx, cancel := context.WithTimeout(ctx, apiTimeout)
+	defer cancel()
+
+	if _, err := client.UpdateAssumeRolePolicy(cctx, &iam.UpdateAssumeRolePolicyInput{
+		RoleName:       aws.String(roleName),
+		PolicyDocument: aws.String(trustPolicy),
+	}); err != nil {
+		return fmt.Errorf("failed to update trust policy: %w", err)
+	}
+	audit.Run(ctx, "iam:UpdateAssumeRolePolicy", "role_name", roleName)
+	return nil
+}
+
+// AttachDenyGuardrailsPolicy attaches the DenyGuardrails inline policy to roleName.
+func AttachDenyGuardrailsPolicy(ctx context.Context, client *iam.Client, audit observability.AuditHook, accountID, roleName string) error {
+	body, err := marshal(denyGuardrailsPolicy(accountID, roleName), "deny guardrails policy")
+	if err != nil {
+		return err
+	}
+	return putRolePolicy(ctx, client, audit, roleName, "DenyGuardrails", body, "deny_guardrails")
+}
+
 // AttachECRPolicy attaches an ECR-scoped inline policy with the given actions
 // to roleName, scoped to the supplied account ID.
 func AttachECRPolicy(ctx context.Context, client *iam.Client, audit observability.AuditHook, roleName, policyName, accountID string, actions []string) error {

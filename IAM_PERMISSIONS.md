@@ -100,6 +100,7 @@ role + OIDC provider.
       "Effect": "Allow",
       "Action": [
         "iam:CreateRole",
+        "iam:UpdateAssumeRolePolicy",
         "iam:PutRolePolicy",
         "iam:CreateOpenIDConnectProvider",
         "iam:GetOpenIDConnectProvider"
