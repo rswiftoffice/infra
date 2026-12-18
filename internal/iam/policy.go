@@ -70,9 +70,15 @@ func CreateECRTrustPolicy(commonAccountID, crossAccountUser string) (string, err
 	return marshal(doc, "ECR trust policy")
 }
 
+// GitOpsSubject is the GitLab JWT sub the GitOps role trusts: deploy tags
+// (<env>-x.y.z) of one project only, so other projects and branches are refused.
+func GitOpsSubject(projectPath, env string) string {
+	return fmt.Sprintf("project_path:%s:ref_type:tag:ref:%s-*", projectPath, env)
+}
+
 // adminInlinePolicy is the inline policy attached to the GitOps role.
-// Intentionally broad — the GitOps role needs to manage arbitrary AWS
-// resources via Terraform. Scoping this is tracked as future work.
+// Intentionally broad — Terraform manages arbitrary AWS resources. Access is
+// limited by the trust policy and denyGuardrailsPolicy instead.
 func adminInlinePolicy() PolicyDocument {
 	return PolicyDocument{
 		Version: policyVersion,
@@ -81,6 +87,56 @@ func adminInlinePolicy() PolicyDocument {
 			Action:   []string{"*"},
 			Resource: []string{"*"},
 		}},
+	}
+}
+
+// denyGuardrailsPolicy is an explicit deny that wins over the admin Allow, so a
+// stolen pipeline cannot stop audit logging, mint long-lived credentials or
+// widen the GitOps role itself.
+func denyGuardrailsPolicy(accountID, roleName string) PolicyDocument {
+	return PolicyDocument{
+		Version: policyVersion,
+		Statement: []PolicyStatement{
+			{
+				Sid:    "DenyDisablingAuditLogging",
+				Effect: "Deny",
+				Action: []string{
+					"cloudtrail:DeleteTrail",
+					"cloudtrail:StopLogging",
+					"config:DeleteConfigurationRecorder",
+					"config:DeleteDeliveryChannel",
+					"config:StopConfigurationRecorder",
+					"guardduty:DeleteDetector",
+				},
+				Resource: "*",
+			},
+			{
+				Sid:    "DenyLongLivedIamCredentials",
+				Effect: "Deny",
+				Action: []string{
+					"iam:CreateAccessKey",
+					"iam:CreateLoginProfile",
+					"iam:CreateUser",
+					"iam:UpdateLoginProfile",
+				},
+				Resource: "*",
+			},
+			{
+				Sid:    "DenyChangingThisRole",
+				Effect: "Deny",
+				Action: []string{
+					"iam:AttachRolePolicy",
+					"iam:DeleteRole",
+					"iam:DeleteRolePermissionsBoundary",
+					"iam:DeleteRolePolicy",
+					"iam:DetachRolePolicy",
+					"iam:PutRolePermissionsBoundary",
+					"iam:PutRolePolicy",
+					"iam:UpdateAssumeRolePolicy",
+				},
+				Resource: fmt.Sprintf("arn:aws:iam::%s:role/%s", accountID, roleName),
+			},
+		},
 	}
 }
 

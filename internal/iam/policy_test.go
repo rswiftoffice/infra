@@ -43,3 +43,11 @@ func TestCreateECRTrustPolicy_UsesDynamicCrossAccountUser(t *testing.T) {
 		t.Errorf("ECR trust policy is not valid JSON: %s", got)
 	}
 }
+
+func TestGitOpsSubject_ScopesToProjectAndEnvTags(t *testing.T) {
+	got := iam.GitOpsSubject("wog/mod/raidshiphats/raid/astro-iac", "prod")
+	want := "project_path:wog/mod/raidshiphats/raid/astro-iac:ref_type:tag:ref:prod-*"
+	if got != want {
+		t.Errorf("GitOpsSubject = %q, want %q", got, want)
+	}
+}

@@ -111,7 +111,7 @@ The release pipeline reads these GitHub Actions secrets:
 | `GITLAB_HTTPS_DOMAIN`   | HTTPS clone URL for the template repo                |
 | `GITLAB_SSH_DOMAIN`     | SSH clone URL for the template repo                  |
 | `COMMON_AWS_ACCOUNT_ID` | Account ID hosting cross-account ECR                 |
-| `OIDC_SUBJECT_PATTERN`  | GitLab JWT `sub` pattern for trust policy            |
+| `OIDC_SUBJECT_PATTERN`  | GitLab group allowed for GitOps roles, e.g. `project_path:<group>/*:ref_type:*:ref:*`; the role trusts one project inside it |
 | `TAP_APP_CLIENT_ID`     | Client ID of the GitHub App that pushes the tap      |
 | `TAP_APP_PRIVATE_KEY`   | Private key (`.pem` contents) of that GitHub App     |
 | `SLACK_WEBHOOK`         | Slack webhook for release announcements              |
